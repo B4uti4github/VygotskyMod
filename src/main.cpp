@@ -1,15 +1,25 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <algorithm>
+#include <cmath>
+#include <map>
 
 using namespace geode::prelude;
 
 class $modify(PlayLayer) {
     struct Fields {
+        struct DeathPointStats {
+            unsigned int attemptsReached = 0;
+            unsigned int attemptsPassed = 0;
+        };
+
+        static constexpr float kDeathPointSpacing = 30.f;
+
         std::vector<geode::Ref<GameObject>> m_startPosObjects;
+        std::map<int, DeathPointStats> m_deathPoints;
         int m_startPosIdx = 0;
         bool m_canSwitch = true;
-        float m_deathX = -1.f;
+        float m_attemptStartX = 0.f;
     };
 
     void addObject(GameObject* obj) {
@@ -29,57 +39,89 @@ class $modify(PlayLayer) {
         std::sort(f->m_startPosObjects.begin(), f->m_startPosObjects.end(),
             [](auto a, auto b) { return a->getPositionX() < b->getPositionX(); });
 
-        this->setStartPosObject(nullptr);
+        this->setActiveStartPosObject(nullptr);
         f->m_startPosIdx = 0;
+        f->m_attemptStartX = 0.f;
         m_isTestMode = false;
         this->updateTestModeLabel();
     }
 
-    void updateStartPos() {
+    void updateStartPos(float deathX) {
         auto* f = m_fields.self();
-        if (!f->m_canSwitch || f->m_startPosObjects.empty() || f->m_deathX < 0.f) return;
+        if (!f->m_canSwitch || !std::isfinite(deathX) || deathX < 0.f) return;
 
         f->m_canSwitch = false;
 
-        int best = 0;
-        for (int i = 0; i < (int)f->m_startPosObjects.size(); i++) {
-            if (f->m_startPosObjects[i]->getPositionX() < f->m_deathX)
-                best = i + 1;
+        int deathPointKey = static_cast<int>(
+            std::floor(deathX / Fields::kDeathPointSpacing + 0.5f)
+        );
+        f->m_deathPoints.try_emplace(deathPointKey);
+        float weakestPointX = deathPointKey * Fields::kDeathPointSpacing;
+
+        for (auto& [key, stats] : f->m_deathPoints) {
+            float pointX = key * Fields::kDeathPointSpacing;
+            float pointStart = std::max(
+                0.f, pointX - Fields::kDeathPointSpacing / 2.f
+            );
+            float pointEnd = pointX + Fields::kDeathPointSpacing / 2.f;
+
+            if (f->m_attemptStartX > pointStart || deathX < pointStart) continue;
+
+            stats.attemptsReached++;
+            if (deathX >= pointEnd)
+                stats.attemptsPassed++;
+        }
+
+        unsigned int weakestReached = 0;
+        float weakestRate = 1.f;
+        for (auto const& [key, stats] : f->m_deathPoints) {
+            if (stats.attemptsReached < 2) continue;
+
+            float passRate = stats.attemptsPassed * 1.f / stats.attemptsReached;
+            if (weakestReached == 0 || passRate < weakestRate) {
+                weakestReached = stats.attemptsReached;
+                weakestRate = passRate;
+                weakestPointX = key * Fields::kDeathPointSpacing;
+            }
+        }
+
+        float practicePointX = weakestReached >= 2
+            ? std::max(0.f, weakestPointX - Fields::kDeathPointSpacing / 2.f)
+            : deathX;
+
+        int targetIdx = 0;
+        for (int i = 0; i < static_cast<int>(f->m_startPosObjects.size()); i++) {
+            if (f->m_startPosObjects[i]->getPositionX() <= practicePointX)
+                targetIdx = i + 1;
             else
                 break;
         }
 
-        if (best == f->m_startPosIdx) {
+        if (targetIdx == f->m_startPosIdx) {
             f->m_canSwitch = true;
             return;
         }
 
-        f->m_startPosIdx = best;
-        m_isTestMode = (best != 0);
-        this->updateTestModeLabel();
-        m_currentCheckpoint = nullptr;
+        f->m_startPosIdx = targetIdx;
+        m_isTestMode = (targetIdx != 0);
 
-        StartPosObject* target = (best > 0)
-            ? static_cast<StartPosObject*>((GameObject*)f->m_startPosObjects[best - 1])
+        StartPosObject* target = (targetIdx > 0)
+            ? static_cast<StartPosObject*>((GameObject*)f->m_startPosObjects[targetIdx - 1])
             : nullptr;
 
-        this->setStartPosObject(target);
-
-        if (m_isPracticeMode)
-            this->resetLevelFromStart();
-
-        this->resetLevel();
-        this->startMusic();
+        this->switchToStartPosObject(target);
+        f->m_attemptStartX = target ? target->getPositionX() : 0.f;
 
         f->m_canSwitch = true;
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
-        if (player == m_player1)
-            m_fields->m_deathX = player->getPositionX();
+        bool isPlayerOne = player == m_player1;
+        float deathX = isPlayerOne ? player->getPositionX() : 0.f;
 
         PlayLayer::destroyPlayer(player, object);
 
-        updateStartPos();
+        if (isPlayerOne)
+            updateStartPos(deathX);
     }
 };
