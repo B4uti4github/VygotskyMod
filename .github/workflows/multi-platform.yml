@@ -33,9 +33,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Verify Geometry Dash target version
+        shell: bash
+        run: jq -e '.gd.win == "2.2091" and .gd.android == "2.2091"' mod.json >/dev/null
+
       - name: Build for ${{ matrix.config.name }}
         uses: geode-sdk/build-geode-mod@main
         with:
+          sdk: given
+          bindings: geode-sdk/bindings
+          bindings-ref: 3cb8b7f7e1a699f6862bf1b2a4f7c0dfd66188aa
+          use-cpm-cache: false
           combine: true
           target: ${{ matrix.config.target }}
 

@@ -6,7 +6,7 @@
 	},
 	"id": "b4uti4gd.vygotsky",
 	"name": "Vygotsky",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"developer": "b4uti4gd",
 	"description": "Tracks weak death segments and selects a nearby startpos for practice",
 	"dependencies": {
