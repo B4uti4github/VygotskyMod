@@ -39,7 +39,7 @@ class $modify(PlayLayer) {
         std::sort(f->m_startPosObjects.begin(), f->m_startPosObjects.end(),
             [](auto a, auto b) { return a->getPositionX() < b->getPositionX(); });
 
-        this->setStartPosObject(nullptr);
+        this->setActiveStartPosObject(nullptr);
         f->m_startPosIdx = 0;
         f->m_attemptStartX = 0.f;
         m_isTestMode = false;
@@ -104,21 +104,13 @@ class $modify(PlayLayer) {
 
         f->m_startPosIdx = targetIdx;
         m_isTestMode = (targetIdx != 0);
-        this->updateTestModeLabel();
-        m_currentCheckpoint = nullptr;
 
         StartPosObject* target = (targetIdx > 0)
             ? static_cast<StartPosObject*>((GameObject*)f->m_startPosObjects[targetIdx - 1])
             : nullptr;
 
-        this->setStartPosObject(target);
+        this->switchToStartPosObject(target);
         f->m_attemptStartX = target ? target->getPositionX() : 0.f;
-
-        if (m_isPracticeMode)
-            this->resetLevelFromStart();
-
-        this->resetLevel();
-        this->startMusic();
 
         f->m_canSwitch = true;
     }
